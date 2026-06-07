@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Meddelandetjänst</title>
+<style>
+  :root {
+    --bg: #f4f5f7;
+    --panel: #ffffff;
+    --border: #e2e5ea;
+    --text: #1c2330;
+    --muted: #6b7384;
+    --accent: #2f6fed;
+    --accent-dark: #2457c4;
+    --green: #1f9d57;
+    --red: #d23b3b;
+    --amber: #c2820b;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    color: var(--text);
+    background: var(--bg);
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+  header {
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+    padding: 14px 20px;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+  header h1 { font-size: 18px; margin: 0; }
+  .settings { margin-left: auto; display: flex; align-items: center; gap: 8px; font-size: 13px; }
+  .settings input {
+    width: 320px; max-width: 40vw; padding: 6px 9px;
+    border: 1px solid var(--border); border-radius: 6px; font-size: 13px;
+  }
+  button {
+    cursor: pointer; border: none; border-radius: 6px;
+    padding: 7px 12px; font-size: 13px; font-weight: 600;
+    background: var(--accent); color: #fff;
+  }
+  button:hover { background: var(--accent-dark); }
+  button.secondary { background: #eceef2; color: var(--text); }
+  button.secondary:hover { background: #e0e3e9; }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+
+  .layout { flex: 1; display: flex; min-height: 0; }
+
+  /* Vänster lista */
+  .sidebar {
+    width: 300px; min-width: 240px; background: var(--panel);
+    border-right: 1px solid var(--border); overflow-y: auto;
+  }
+  .sidebar .head { padding: 12px 16px; font-size: 12px; text-transform: uppercase;
+    letter-spacing: .05em; color: var(--muted); border-bottom: 1px solid var(--border); }
+  .person {
+    padding: 12px 16px; border-bottom: 1px solid var(--border); cursor: pointer;
+  }
+  .person:hover { background: #f7f9fc; }
+  .person.active { background: #eaf1fe; border-left: 3px solid var(--accent); padding-left: 13px; }
+  .person .name { font-weight: 600; font-size: 14px; }
+  .person .email { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .person .meta { margin-top: 6px; display: flex; gap: 6px; flex-wrap: wrap; }
+  .pill {
+    font-size: 11px; padding: 2px 7px; border-radius: 999px;
+    background: #eef0f4; color: var(--muted);
+  }
+  .pill.sent { background: #e3f5ea; color: var(--green); }
+  .pill.failed { background: #fbe6e6; color: var(--red); }
+  .pill.draft { background: #fdf2dc; color: var(--amber); }
+
+  /* Höger detalj */
+  .detail { flex: 1; overflow-y: auto; padding: 24px 28px; }
+  .empty { color: var(--muted); margin-top: 40px; text-align: center; }
+  .person-header h2 { margin: 0 0 4px; }
+  .person-header .sub { color: var(--muted); font-size: 14px; }
+  .background {
+    margin: 16px 0 24px; padding: 14px 16px; background: var(--panel);
+    border: 1px solid var(--border); border-radius: 8px; font-size: 14px;
+    white-space: pre-wrap; line-height: 1.5;
+  }
+  .background .label { font-size: 11px; text-transform: uppercase; letter-spacing: .05em;
+    color: var(--muted); display: block; margin-bottom: 6px; }
+
+  .msg {
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: 8px; padding: 16px; margin-bottom: 16px;
+  }
+  .msg-top { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+  .msg-top .idx { font-weight: 600; }
+  .msg select {
+    padding: 5px 8px; border: 1px solid var(--border); border-radius: 6px; font-size: 13px;
+  }
+  .msg textarea {
+    width: 100%; min-height: 110px; resize: vertical; padding: 10px 12px;
+    border: 1px solid var(--border); border-radius: 6px; font-size: 14px;
+    font-family: inherit; line-height: 1.5;
+  }
+  .msg-actions { margin-top: 10px; display: flex; align-items: center; gap: 10px; }
+  .msg-actions .status { margin-left: auto; font-size: 13px; }
+  .status.sent { color: var(--green); }
+  .status.failed { color: var(--red); }
+  .status.draft { color: var(--amber); }
+  .send-btn { background: var(--green); }
+  .send-btn:hover { background: #18834a; }
+  .channel-icon { font-size: 12px; color: var(--muted); }
+  .toast {
+    position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
+    background: #1c2330; color: #fff; padding: 10px 18px; border-radius: 8px;
+    font-size: 14px; opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 10;
+  }
+  .toast.show { opacity: 1; }
+  .toast.error { background: var(--red); }
+</style>
+</head>
+<body>
+  <header>
+    <h1>📨 Meddelandetjänst</h1>
+    <div class="settings">
+      <label for="webhook">Webhook-URL:</label>
+      <input id="webhook" type="url" placeholder="https://verktyg.exempel/distribuera">
+      <button class="secondary" id="saveWebhook">Spara</button>
+    </div>
+  </header>
+
+  <div class="layout">
+    <aside class="sidebar">
+      <div class="head">Personer</div>
+      <div id="peopleList"></div>
+    </aside>
+    <main class="detail" id="detail">
+      <div class="empty">Välj en person i listan till vänster.</div>
+    </main>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+<script>
+let people = [];
+let selectedId = null;
+
+const CHANNEL_LABELS = { email: "📧 E-post", linkedin: "💼 LinkedIn" };
+const STATUS_LABELS = { draft: "Utkast", sent: "Skickad", failed: "Misslyckades" };
+
+function toast(msg, isError) {
+  const t = document.getElementById("toast");
+  t.textContent = msg;
+  t.className = "toast show" + (isError ? " error" : "");
+  setTimeout(() => { t.className = "toast"; }, 2600);
+}
+
+async function api(method, url, body) {
+  const opts = { method, headers: {} };
+  if (body !== undefined) {
+    opts.headers["Content-Type"] = "application/json";
+    opts.body = JSON.stringify(body);
+  }
+  const res = await fetch(url, opts);
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || ("Fel " + res.status));
+  return data;
+}
+
+async function loadPeople() {
+  const data = await api("GET", "/api/people");
+  people = data.people;
+  renderList();
+  if (selectedId && people.some(p => p.id === selectedId)) {
+    renderDetail(people.find(p => p.id === selectedId));
+  } else if (!selectedId && people.length === 0) {
+    document.getElementById("detail").innerHTML =
+      '<div class="empty">Inga personer ännu. Skicka in data via API:t (POST /api/people).</div>';
+  }
+}
+
+async function loadSettings() {
+  const s = await api("GET", "/api/settings");
+  document.getElementById("webhook").value = s.webhook_url || "";
+}
+
+function personStatusPills(person) {
+  const counts = { draft: 0, sent: 0, failed: 0 };
+  person.messages.forEach(m => counts[m.status] = (counts[m.status] || 0) + 1);
+  let html = `<span class="pill">${person.messages.length} medd.</span>`;
+  if (counts.sent) html += `<span class="pill sent">${counts.sent} skickade</span>`;
+  if (counts.failed) html += `<span class="pill failed">${counts.failed} fel</span>`;
+  return html;
+}
+
+function renderList() {
+  const list = document.getElementById("peopleList");
+  if (people.length === 0) {
+    list.innerHTML = '<div class="person" style="cursor:default;color:#6b7384">Inga personer ännu</div>';
+    return;
+  }
+  list.innerHTML = people.map(p => `
+    <div class="person ${p.id === selectedId ? "active" : ""}" data-id="${p.id}">
+      <div class="name">${esc(p.name)}</div>
+      <div class="email">${esc(p.email || "ingen e-post")}</div>
+      <div class="meta">${personStatusPills(p)}</div>
+    </div>
+  `).join("");
+  list.querySelectorAll(".person[data-id]").forEach(el => {
+    el.addEventListener("click", () => {
+      selectedId = el.dataset.id;
+      renderList();
+      renderDetail(people.find(p => p.id === selectedId));
+    });
+  });
+}
+
+function renderDetail(person) {
+  if (!person) return;
+  const d = document.getElementById("detail");
+  d.innerHTML = `
+    <div class="person-header">
+      <h2>${esc(person.name)}</h2>
+      <div class="sub">${esc(person.email || "ingen e-post")}</div>
+    </div>
+    ${person.background ? `<div class="background"><span class="label">Bakgrund</span>${esc(person.background)}</div>` : ""}
+    <div id="messages"></div>
+  `;
+  const wrap = d.querySelector("#messages");
+  person.messages.forEach((m, i) => wrap.appendChild(renderMessage(m, i)));
+}
+
+function renderMessage(m, i) {
+  const el = document.createElement("div");
+  el.className = "msg";
+  el.innerHTML = `
+    <div class="msg-top">
+      <span class="idx">Meddelande ${i + 1}</span>
+      <select class="channel">
+        <option value="email" ${m.channel === "email" ? "selected" : ""}>📧 E-post</option>
+        <option value="linkedin" ${m.channel === "linkedin" ? "selected" : ""}>💼 LinkedIn</option>
+      </select>
+    </div>
+    <textarea class="text">${esc(m.text)}</textarea>
+    <div class="msg-actions">
+      <button class="secondary save">Spara ändringar</button>
+      <button class="send-btn send">Godkänn & skicka</button>
+      <span class="status ${m.status}">${statusText(m)}</span>
+    </div>
+  `;
+  const textEl = el.querySelector(".text");
+  const channelEl = el.querySelector(".channel");
+  const statusEl = el.querySelector(".status");
+
+  el.querySelector(".save").addEventListener("click", async () => {
+    try {
+      const updated = await api("PUT", "/api/messages/" + m.id, {
+        text: textEl.value, channel: channelEl.value,
+      });
+      Object.assign(m, updated);
+      statusEl.className = "status " + m.status;
+      statusEl.textContent = statusText(m);
+      toast("Ändringar sparade");
+      loadPeople();
+    } catch (e) { toast(e.message, true); }
+  });
+
+  el.querySelector(".send").addEventListener("click", async (ev) => {
+    const btn = ev.currentTarget;
+    btn.disabled = true;
+    try {
+      // Spara först eventuella ändringar, skicka sedan
+      const updated = await api("PUT", "/api/messages/" + m.id, {
+        text: textEl.value, channel: channelEl.value,
+      });
+      Object.assign(m, updated);
+      const res = await api("POST", "/api/messages/" + m.id + "/send");
+      m.status = "sent"; m.sent_at = res.approved_at || new Date().toISOString();
+      statusEl.className = "status sent";
+      statusEl.textContent = statusText(m);
+      toast("Meddelandet skickades vidare ✓");
+      loadPeople();
+    } catch (e) {
+      m.status = "failed";
+      statusEl.className = "status failed";
+      statusEl.textContent = "Misslyckades: " + e.message;
+      toast(e.message, true);
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  return el;
+}
+
+function statusText(m) {
+  if (m.status === "sent") return "✓ Skickad" + (m.sent_at ? " " + fmt(m.sent_at) : "");
+  if (m.status === "failed") return "Misslyckades" + (m.send_error ? ": " + m.send_error : "");
+  return "Utkast";
+}
+
+function fmt(iso) {
+  try { return new Date(iso).toLocaleString("sv-SE"); } catch { return ""; }
+}
+
+function esc(s) {
+  return String(s == null ? "" : s)
+    .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+document.getElementById("saveWebhook").addEventListener("click", async () => {
+  try {
+    const url = document.getElementById("webhook").value.trim();
+    await api("POST", "/api/settings", { webhook_url: url });
+    toast("Webhook-URL sparad");
+  } catch (e) { toast(e.message, true); }
+});
+
+// Init + lätt polling så nya inkomna personer dyker upp
+loadSettings();
+loadPeople();
+setInterval(loadPeople, 5000);
+</script>
+</body>
+</html>

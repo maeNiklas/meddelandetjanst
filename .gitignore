@@ -1,0 +1,9 @@
+# Lokal datalagring – ska inte versionshanteras
+data.json
+data.json.tmp
+
+# Maskinspecifik körkonfiguration
+.claude/
+
+# OS-skräp
+.DS_Store
